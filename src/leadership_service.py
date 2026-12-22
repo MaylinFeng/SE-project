@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import datetime
 
 from src.db import connect
 from src.query_service import segment_coverage
@@ -88,6 +89,7 @@ def diagnose_shortages(region=None, include_subregions=False):
     return {
         "region": region,
         "include_subregions": bool(region and include_subregions),
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "total": total,
         "covered_count": sum(item["count"] > 0 for item in segments),
         "unclassified_count": total - sum(item["count"] for item in segments),

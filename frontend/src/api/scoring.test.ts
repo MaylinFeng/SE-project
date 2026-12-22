@@ -16,7 +16,7 @@ it('combines all segments then sorts the full result, preserving query and cance
     )
   })
   vi.stubGlobal('fetch', fetcher)
-  const result = await searchScores('', '联芸', signal)
+  const result = await searchScores('', '联芸', '', '', signal)
   expect(result.map((r) => r.total_score)).toEqual([54, 53, 52, 51, 50])
   expect(fetcher).toHaveBeenCalledTimes(5)
   for (const call of fetcher.mock.calls) {
@@ -38,7 +38,7 @@ it('queries only the selected segment and surfaces backend errors', async () => 
   )
   vi.stubGlobal('fetch', fetcher)
   await expect(
-    searchScores('设备', '', new AbortController().signal),
+    searchScores('设备', '', '', '', new AbortController().signal),
   ).rejects.toThrow('目标产业环节不在环节字典中')
   expect(fetcher).toHaveBeenCalledTimes(1)
 })

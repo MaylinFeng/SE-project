@@ -30,6 +30,7 @@ export interface SupportGap {
 export interface LeadershipDiagnosis {
   region: string | null
   include_subregions: boolean
+  generated_at?: string
   total: number
   covered_count: number
   unclassified_count: number
