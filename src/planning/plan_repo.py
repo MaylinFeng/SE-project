@@ -79,6 +79,11 @@ class InMemoryPlanRepository:
 
     def export_markdown(self, plan: PlanDetail) -> str:
         p = plan.plan
+        policy_lines = [
+            f"### {po.name}\n- 条款：{po.clause}\n- 匹配维度：{po.match_dimension}\n"
+            f"- 匹配理由：{po.match_reason}\n- 来源：{po.source or '—'}"
+            for po in p.matched_policies
+        ]
         lines = [
             f"# 招商方案 · {plan.enterprise_id}",
             "",
@@ -87,9 +92,7 @@ class InMemoryPlanRepository:
             "", "## 一、推介要点",
             *[f"- {h}" for h in p.highlights],
             "", "## 二、匹配政策包",
-            *[f"### {po.name}\n- 条款：{po.clause}\n- 匹配维度：{po.match_dimension}\n"
-              f"- 匹配理由：{po.match_reason}\n- 来源：{po.source or '—'}"
-              for po in p.matched_policies],
+            *(policy_lines or ["暂无匹配政策。"]),
             "", "## 三、谈判策略",
             *[f"- {n}" for n in p.negotiation_points],
             "", "## 四、分步行动计划",
