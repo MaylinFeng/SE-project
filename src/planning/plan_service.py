@@ -17,7 +17,6 @@ from .policy_matcher import match_policies
 from .schemas import (
     ActionStep,
     EnterpriseProfile,
-    EnterpriseListItem,
     Generator,
     PlanBody,
     PlanDetail,
@@ -43,7 +42,6 @@ class UpstreamRepository(Protocol):
     """上游数据读取协议：目标环节 / D2 筛选 / D3 画像 / D4 评分 / 政策库。"""
 
     def list_segments(self) -> list[SegmentOption]: ...
-    def list_candidates(self, segment: str | None) -> list[EnterpriseListItem]: ...
     def get_profile(self, enterprise_id: int) -> EnterpriseProfile: ...
     def get_score(self, enterprise_id: int, target_segment: str) -> ScoreResult: ...
     def get_policies(self, enterprise_id: int, limit: int) -> list[PolicyItem]: ...
@@ -183,6 +181,9 @@ def generate_plan(
     """生成方案草稿。mode: auto / llm / template。"""
     profile = repo.get_profile(enterprise_id)
     score = repo.get_score(enterprise_id, target_segment)
+    industry = profile.dimensions.get("行业环节") or {}
+    if industry.get("chain_segment") != target_segment:
+        raise ValueError("企业与目标环节不一致")
 
     score_status = "scored" if score.fit_score is not None else "missing"
     policies = repo.get_policies(enterprise_id, policy_limit)

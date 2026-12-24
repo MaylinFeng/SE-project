@@ -6,7 +6,7 @@
 作者：赵帅臣（3240102154 · 软工 2402 班） · 方案生成岗
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .plan_repo import InMemoryPlanRepository
 from .plan_service import generate_plan
@@ -52,11 +52,10 @@ def list_segments(repo=Depends(get_upstream)):
 
 
 @router.get("/planning/candidates")
-def list_candidates(segment: str | None = None, repo=Depends(get_upstream)):
+def list_candidates(segment: str = '', page: int | None = Query(None, ge=1),
+                    page_size: int | None = Query(None, ge=1, le=100), repo=Depends(get_upstream)):
     try:
-        items = repo.list_candidates(segment)
-        return {"code": 0, "message": "ok", "data": {"total": len(items),
-                "items": [e.model_dump() for e in items]}}
+        return {"code": 0, "message": "ok", "data": repo.list_candidates(segment, page, page_size)}
     except ValueError as exc:
         raise _upstream_error(exc)
 
@@ -71,10 +70,6 @@ def create_plan(req: GenerateRequest,
     if req.mode not in ("auto", "template"):
         raise HTTPException(400, detail={"message": "本版本仅接入模板生成"})
     try:
-        if req.target_segment not in {s.segment for s in upstream.list_segments()}:
-            raise ValueError("请选择当前短板任务中的环节")
-        if not any(c.id == req.enterprise_id for c in upstream.list_candidates(req.target_segment)):
-            raise ValueError("企业与目标环节不一致")
         detail = generate_plan(
             plan_id=repo.next_plan_id(),
             enterprise_id=req.enterprise_id,

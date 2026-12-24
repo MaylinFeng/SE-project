@@ -4,6 +4,7 @@ import type { Profile, Score } from './scoring'
 export interface Segment {
   segment: string; definition: string | null; candidate_count: number; plan_done_count: number
 }
+export type Candidate = Enterprise & Pick<Score, 'total_score' | 'score_upper_bound' | 'coverage'>
 export interface Plan {
   plan_id: string; enterprise_id: number; target_segment: string
   status: string; generator: string; created_at: string; template_id: string
@@ -21,7 +22,8 @@ export interface Policy {
 }
 export const getSegments = (signal?: AbortSignal) => request<Segment[]>('/planning/segments', { signal })
 export const getPolicies = (signal?: AbortSignal) => request<{ total: number; items: Policy[] }>('/policies', { signal })
-export const getCandidates = (segment: string, signal?: AbortSignal) => request<{ items: Enterprise[] }>('/planning/candidates?segment=' + encodeURIComponent(segment), { signal })
+// Retrieve the ranked set so filtering and batch generation span every display page.
+export const getCandidates = (segment: string, signal?: AbortSignal) => request<{ total: number; items: Candidate[] }>('/planning/candidates?segment=' + encodeURIComponent(segment), { signal })
 export const getPlans = (signal?: AbortSignal) => request<{ items: Plan[] }>('/plans', { signal })
 export const getCandidateDetail = async (id: number, segment: string, signal?: AbortSignal) => {
   const [profile, score] = await Promise.all([

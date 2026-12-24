@@ -2,17 +2,17 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Enterprise } from '../../api/client'
-import { searchScores, type Profile, type Score } from '../../api/scoring'
+import type { Profile, Score } from '../../api/scoring'
+import type { Candidate } from '../../api/planning'
 import { getSegments, getCandidates, getPlans, getCandidateDetail, generatePlan, reviewPlan, exportPlan, getPolicies, type Segment, type Plan, type Policy } from '../../api/planning'
 
 const route = useRoute(), router = useRouter()
-const segments = ref<Segment[]>([]), segment = ref(''), candidates = ref<Enterprise[]>([]), plans = ref<Plan[]>([]), policies = ref<Policy[]>([])
+const segments = ref<Segment[]>([]), segment = ref(''), candidates = ref<Candidate[]>([]), plans = ref<Plan[]>([]), policies = ref<Policy[]>([])
 const selected = ref<Enterprise>(), profile = ref<Profile>(), score = ref<Score>(), activePlan = ref<Plan>()
 const loading = ref(false), detailLoading = ref(false), busy = ref(false), error = ref(''), comment = ref('')
 const labels: Record<string, string> = { draft: '草稿', in_review: '待核验', finalized: '已定稿', archived: '已归档' }
 let controller: AbortController | undefined, detailController: AbortController | undefined
 let disposed = false
-const rankings = ref(new Map<number, Score>())
 const keyword = ref(''), ledgerQuery = ref(''), notice = ref(''), batch = ref('')
 const page = ref(1), pageSize = 5
 const visible = computed(() => candidates.value.filter(c =>
@@ -38,7 +38,6 @@ async function load() {
   activePlan.value = undefined
   candidates.value = []; segments.value = []; policies.value = []; plans.value = []
   keyword.value = ''; page.value = 1; notice.value = ''; batch.value = ''
-  rankings.value.clear()
   try {
     const [segList, ledger, pols] = await Promise.all([getSegments(current.signal), getPlans(current.signal), getPolicies(current.signal)])
     if (current.signal.aborted) return
@@ -48,17 +47,12 @@ async function load() {
       ? (segList.find(s => s.segment === requested)?.segment || '')
       : (segList.find(s => s.segment === segment.value)?.segment || segList.find(s => s.candidate_count)?.segment || segList[0]?.segment || '')
     if (!segment.value) {
-      if (requested) notice.value = '移交环节不在当前全样本短板清单内，请选择已有任务。'
+      if (requested) notice.value = '移交环节不在环节字典中，请重新选择。'
       return
     }
-    const [list, scores] = await Promise.all([
-      getCandidates(segment.value, current.signal),
-      searchScores(segment.value, '', '', '', current.signal)
-    ])
+    const list = await getCandidates(segment.value, current.signal)
     if (current.signal.aborted) return
-    rankings.value = new Map(scores.map(row => [row.enterprise_id, row]))
-    const order = new Map(scores.map((row, i) => [row.enterprise_id, i]))
-    candidates.value = list.items.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
+    candidates.value = list.items
     const index = candidates.value.findIndex(e => e.id === Number(route.query.enterprise_id))
     if (index >= 0) {
       page.value = Math.floor(index / pageSize) + 1
@@ -179,9 +173,9 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); detailController?.
     <template v-else>
       <div class="workspace">
         <aside class="panel">
-          <h2>补链任务 <small>{{ segments.length }} 项</small></h2>
-          <p class="muted">来自领导看板的全样本诊断，仅列出缺失或覆盖偏薄的环节。</p>
-          <p v-if="!segments.length && !error">当前没有短板任务。</p>
+          <h2>招商环节 <small>{{ segments.length }} 项</small></h2>
+          <p class="muted">可接收领导看板移交的短板，也可自选环节。候选企业按全部样本展示，不沿用地区筛选。</p>
+          <p v-if="!segments.length && !error">当前没有可选环节。</p>
           <button v-for="s in segments" :key="s.segment" class="task" :disabled="busy"
             :aria-pressed="segment === s.segment" @click="segment = s.segment; chooseSegment()">
             <strong>{{ s.segment }}</strong>
@@ -191,8 +185,8 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); detailController?.
         </aside>
         <section class="panel">
           <h2>{{ segment || '候选企业' }} <small>{{ visible.length }} / {{ candidates.length }} 家</small></h2>
-          <p v-if="!segment">请选择补链任务。</p>
-          <p v-else-if="!candidates.length && !error">该环节暂无企业样本，需补充资料后再生成方案。</p>
+          <p v-if="!segment">请选择招商环节。</p>
+          <p v-else-if="!candidates.length && !error">该环节暂无企业样本，请选择其他环节。</p>
           <template v-if="candidates.length">
             <div class="toolbar">
               <input v-model="keyword" type="search" aria-label="筛选候选企业" placeholder="搜索企业或地区" />
@@ -205,11 +199,10 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); detailController?.
               <button v-for="item in pageItems" :key="item.id" :aria-pressed="selected?.id === item.id"
                 :disabled="busy" @click="inspect(item)">
                 <div><strong>{{ item.name }}</strong><span>{{ item.region }} · {{ item.employee_scale || '规模待补' }}</span></div>
-                <div v-if="rankings.has(item.id)">
-                  <strong>{{ rankings.get(item.id)?.total_score }}–{{ rankings.get(item.id)?.score_upper_bound }} 分</strong>
-                  <span>资料覆盖 {{ Math.round((rankings.get(item.id)?.coverage ?? 0) * 100) }}%</span>
+                <div>
+                  <strong>{{ item.total_score }}–{{ item.score_upper_bound }} 分</strong>
+                  <span>资料覆盖 {{ Math.round(item.coverage * 100) }}%</span>
                 </div>
-                <span v-else>评分待补</span>
                 <span :class="{ ready: hasPlan(item.id) }">{{ hasPlan(item.id) ? '已有方案' : '待生成' }}</span>
               </button>
             </div>
