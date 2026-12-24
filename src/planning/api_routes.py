@@ -71,6 +71,10 @@ def create_plan(req: GenerateRequest,
     if req.mode not in ("auto", "template"):
         raise HTTPException(400, detail={"message": "本版本仅接入模板生成"})
     try:
+        if req.target_segment not in {s.segment for s in upstream.list_segments()}:
+            raise ValueError("请选择当前短板任务中的环节")
+        if not any(c.id == req.enterprise_id for c in upstream.list_candidates(req.target_segment)):
+            raise ValueError("企业与目标环节不一致")
         detail = generate_plan(
             plan_id=repo.next_plan_id(),
             enterprise_id=req.enterprise_id,

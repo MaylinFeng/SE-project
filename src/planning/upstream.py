@@ -1,6 +1,6 @@
 """Adapt shared D2/D3/D4 services to the standalone planning contract.
 
-目标环节来自产业链环节字典（5 个环节），不依赖 D1 短板诊断；方案台账、
+目标环节来自 D1 全样本短板诊断；方案台账、
 生成、核验、导出为本岗自建。仓储与 LLM 客户端通过依赖注入替换，
 本期用内存仓储 + 模板兜底。
 
@@ -19,7 +19,7 @@ class ServiceUpstreamRepository:
         return [SegmentOption(
             segment=item['segment'], definition=item['definition'],
             candidate_count=item['count'],
-        ) for item in diagnosis['segments']]
+        ) for item in diagnosis['shortages']]
 
     def list_candidates(self, segment=None):
         result, page = [], 1
